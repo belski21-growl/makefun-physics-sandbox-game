@@ -16,7 +16,7 @@ const MIN_IMPACT = 1.6;
  * Damage conversion: kinetic energy of the contact, scaled into the hit-points the castle's blocks
  * carry. Tuned by simulation so a full-speed ram needs two hits and a swung hammer needs one.
  */
-const DAMAGE_PER_ENERGY = 0.23;
+const DAMAGE_PER_ENERGY = 0.34;
 
 export function createPhysics() {
   const engine = Engine.create({
@@ -78,8 +78,10 @@ export function createPhysics() {
   /** Static dressing that is part of the course: a bank at the far end, marker posts, a fence. */
   function addScenery(level) {
     const posts = [];
+    // Behind the start line: a fence in front of the spawn blocked the only drive lane, so the rig
+    // could never reach the target and no strike ever registered.
     for (let i = 0; i < 6; i += 1) {
-      const p = Bodies.rectangle(520 + i * 58, GROUND_Y - 26, 10, 52, {
+      const p = Bodies.rectangle(150 + i * 42, GROUND_Y - 26, 10, 52, {
         isStatic: true, friction: 0.8, label: 'post',
       });
       p.plugin = { kind: 'post', h: 52 };

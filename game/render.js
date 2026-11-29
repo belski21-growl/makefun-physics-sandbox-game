@@ -68,15 +68,23 @@ export function createEffects() {
   const rings = [];
   const labels = [];
   const smoke = [];
+  const fireballs = [];
 
   return {
-    dust, debris, sparks, rings, labels, smokePuffs: smoke,
+    dust, debris, sparks, rings, labels, smokePuffs: smoke, fireballs,
     puff(x, y, { n = 4, power = 1, colour = 'rgba(214,196,166,0.85)' } = {}) {
       for (let i = 0; i < n; i += 1) {
         const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
         const sp = (0.7 + Math.random() * 1.9) * power;
         dust.push({ x, y, vx: Math.cos(a) * sp * 22, vy: Math.sin(a) * sp * 16, r: 6 + Math.random() * 12 * power, life: 0, max: 0.8 + Math.random() * 0.7, colour });
       }
+    },
+    fireball(x, y, size = 90, life = 0.5) {
+      // expand for the first ~35% of life, then hold at peak radius while fading
+      fireballs.push({ x, y, r: size, life: 0, max: life, born: life });
+    },
+    burst(x, y, text, colour = '#ffd166', size = 48, life = 1.6, pop = true) {
+      labels.push({ x, y, str: text, colour, size, life: 0, max: life, rise: pop ? 38 : 14, weight: 900, font: '"DejaVu Sans", sans-serif', pop });
     },
     chip(x, y, { n = 6, colour = '#b58a5c', spread = 240 } = {}) {
       for (let i = 0; i < n; i += 1) {
@@ -102,7 +110,8 @@ export function createEffects() {
       }
     },
     ring(x, y, { r = 30, grow = 320, colour = 'rgba(255,224,160,0.9)', width = 5, max = 0.45 } = {}) {
-      rings.push({ x, y, r, grow, colour, width, life: 0, max });
+      // rings grow quickly for the first ~0.25s then linger at their peak radius
+      rings.push({ x, y, r, grow, colour, width, life: 0, max, linger: Math.max(0, max - 0.25) });
     },
     smoke(x, y, n = 3, scale = 1) {
       for (let i = 0; i < n; i += 1) {
@@ -154,7 +163,8 @@ export function createEffects() {
       for (let i = rings.length - 1; i >= 0; i -= 1) {
         const p = rings[i];
         p.life += dt;
-        p.r += p.grow * dt;
+        // expand only while within the growth window, then hold the ring at peak size
+        if (p.life < 0.28) p.r += p.grow * dt;
         if (p.life > p.max) rings.splice(i, 1);
       }
       for (let i = smoke.length - 1; i >= 0; i -= 1) {
@@ -170,12 +180,19 @@ export function createEffects() {
       for (let i = labels.length - 1; i >= 0; i -= 1) {
         const p = labels[i];
         p.life += dt;
-        p.y -= p.rise * dt;
+        // slow the rise for long-lived popups so they stay near the impact point and read clearly
+        const riseRate = p.pop && p.max > 2 ? 14 : p.rise;
+        p.y -= riseRate * dt;
         if (p.life > p.max) labels.splice(i, 1);
+      }
+      for (let i = fireballs.length - 1; i >= 0; i -= 1) {
+        const p = fireballs[i];
+        p.life += dt;
+        if (p.life > p.max) fireballs.splice(i, 1);
       }
     },
     clear() {
-      for (const arr of [dust, debris, sparks, rings, labels, smoke]) arr.length = 0;
+      for (const arr of [dust, debris, sparks, rings, labels, smoke, fireballs]) arr.length = 0;
     },
   };
 }
@@ -582,16 +599,17 @@ export function createRenderer(canvas) {
     rr(ctx, -w / 2, 0, w, h, 8);
     ctx.stroke();
     text(ctx, castle.level.objective, -w / 2 + 14, 20, { font: '800 15px "DejaVu Sans", sans-serif', fill: '#ffd79a' });
-    text(ctx, 'BREACH', -w / 2 + 14, 44, { font: '700 11px "DejaVu Sans", sans-serif', fill: '#9fb3c8' });
     const pct = Math.round(progress * 100);
-    text(ctx, `${pct}%`, w / 2 - 14, 46, { font: '800 30px "DejaVu Sans Mono", monospace', fill: pct >= 60 ? '#8ee08a' : '#ffffff', align: 'right' });
-    // bar
-    const bw = w - 92;
+    // label and value share the top row; the bar gets the full plate width below them so the
+    // percentage never sits on top of the bar at 100%
+    text(ctx, 'BREACH', -w / 2 + 14, 41, { font: '700 11px "DejaVu Sans", sans-serif', fill: '#9fb3c8' });
+    text(ctx, `${pct}%`, w / 2 - 14, 41, { font: '800 19px "DejaVu Sans Mono", monospace', fill: pct >= 60 ? '#8ee08a' : '#ffffff', align: 'right' });
+    const bw = w - 28;
     ctx.fillStyle = 'rgba(255,255,255,0.18)';
-    rr(ctx, -w / 2 + 66, 35, bw, 9, 4.5);
+    rr(ctx, -w / 2 + 14, 49, bw, 7, 3.5);
     ctx.fill();
     ctx.fillStyle = pct >= 60 ? '#6fc46a' : ORANGE;
-    rr(ctx, -w / 2 + 66, 35, Math.max(4, bw * progress), 9, 4.5);
+    rr(ctx, -w / 2 + 14, 49, Math.max(4, bw * progress), 7, 3.5);
     ctx.fill();
     ctx.restore();
   }
@@ -610,23 +628,37 @@ export function createRenderer(canvas) {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(b.angle);
-      // tyre
-      const g = ctx.createRadialGradient(-8, -8, 4, 0, 0, 30);
-      g.addColorStop(0, '#5b6572');
-      g.addColorStop(1, '#232b35');
+      // tyre — bigger, thicker
+      const g = ctx.createRadialGradient(-8, -8, 4, 0, 0, 35);
+      g.addColorStop(0, '#6b7582');
+      g.addColorStop(1, '#1e2530');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(0, 0, 27, 0, 6.2832);
+      ctx.arc(0, 0, 33, 0, 6.2832);
       ctx.fill();
-      // tread
-      ctx.strokeStyle = '#141a21';
-      ctx.lineWidth = 3;
-      for (let i = 0; i < 12; i += 1) {
-        const a = (i / 12) * 6.2832;
+      // tread — thicker with track texture
+      ctx.strokeStyle = '#0e141c';
+      ctx.lineWidth = 5;
+      for (let i = 0; i < 14; i += 1) {
+        const a = (i / 14) * 6.2832;
         ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * 22, Math.sin(a) * 22);
-        ctx.lineTo(Math.cos(a) * 27, Math.sin(a) * 27);
+        ctx.moveTo(Math.cos(a) * 26, Math.sin(a) * 26);
+        ctx.lineTo(Math.cos(a) * 33, Math.sin(a) * 33);
         ctx.stroke();
+      }
+      // steel spikes on wheel rim
+      ctx.fillStyle = '#4a5560';
+      for (let i = 0; i < 8; i += 1) {
+        const a = (i / 8) * 6.2832;
+        ctx.save();
+        ctx.rotate(a);
+        ctx.beginPath();
+        ctx.moveTo(22, -3);
+        ctx.lineTo(32, 0);
+        ctx.lineTo(22, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
       }
       // rim + spokes
       ctx.fillStyle = '#d8a13c';
@@ -884,6 +916,97 @@ export function createRenderer(canvas) {
       }
       ctx.restore();
     }
+
+    // ── SANGAR additions: cannon barrel, spikes, muzzle glow, war paint ──
+    const cx = ch.position.x - camX;
+    const cy = ch.position.y - camY;
+    const ca = ch.angle;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(ca);
+
+    // cannon barrel extending forward from the nose — longer, darker, brighter muzzle
+    ctx.save();
+    ctx.translate(90, -8);
+    ctx.fillStyle = '#0e141c';
+    rr(ctx, -6, -10, 96, 20, 5);
+    ctx.fill();
+    const bg = ctx.createLinearGradient(0, -10, 0, 10);
+    bg.addColorStop(0, '#6b7c90');
+    bg.addColorStop(0.35, '#4a586b');
+    bg.addColorStop(1, '#1e2a38');
+    ctx.fillStyle = bg;
+    rr(ctx, -4, -8, 92, 16, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#0a121a';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // barrel bands
+    ctx.fillStyle = '#2a3848';
+    for (let b = 0; b < 5; b += 1) ctx.fillRect(12 + b * 16, -8, 6, 16);
+    // muzzle brake
+    ctx.fillStyle = '#222a35';
+    rr(ctx, 86, -12, 10, 24, 3);
+    ctx.fill();
+    // muzzle glow — bright
+    const mg = ctx.createRadialGradient(92, 0, 0, 92, 0, 22);
+    mg.addColorStop(0, 'rgba(255,200,60,0.98)');
+    mg.addColorStop(0.35, 'rgba(255,120,20,0.7)');
+    mg.addColorStop(1, 'rgba(200,30,0,0)');
+    ctx.fillStyle = mg;
+    ctx.beginPath();
+    ctx.arc(92, 0, 22, 0, 6.2832);
+    ctx.fill();
+    ctx.fillStyle = '#fff8c0';
+    ctx.beginPath();
+    ctx.arc(92, 0, 7, 0, 6.2832);
+    ctx.fill();
+    ctx.restore();
+
+    // spikes along top of chassis — taller, more
+    ctx.fillStyle = '#1a2230';
+    for (let s = 0; s < 7; s += 1) {
+      ctx.save();
+      ctx.translate(-60 + s * 26, -22);
+      ctx.beginPath();
+      ctx.moveTo(-6, 0);
+      ctx.lineTo(0, -18);
+      ctx.lineTo(6, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // armour plates on cab sides — larger
+    ctx.fillStyle = '#2a3a4a';
+    ctx.fillRect(-42, -56, 14, 32);
+    ctx.fillRect(-28, -50, 8, 24);
+    ctx.fillStyle = '#6a8aa0';
+    for (let r = 0; r < 4; r += 1) {
+      ctx.beginPath();
+      ctx.arc(-35, -50 + r * 8, 2, 0, 6.2832);
+      ctx.fill();
+    }
+
+    // war-paint chevrons — bolder
+    ctx.save();
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = '#b83020';
+    const drawChevron = (ox, oy) => {
+      ctx.save();
+      ctx.translate(ox, oy);
+      ctx.beginPath();
+      ctx.moveTo(-28, -6); ctx.lineTo(0, -18); ctx.lineTo(28, -6);
+      ctx.lineTo(18, -6); ctx.lineTo(0, 4); ctx.lineTo(-18, -6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+    drawChevron(-20, -16);
+    drawChevron(10, -16);
+    ctx.restore();
+
+    ctx.restore();
   }
 
   function drawTimber(ctx, w, h, fill = '#c08a4e', edge = '#7d5527') {
@@ -955,21 +1078,95 @@ export function createRenderer(canvas) {
       ctx.lineTo(s.x - camX - s.vx * 0.02, s.y - camY - s.vy * 0.02);
       ctx.stroke();
     }
+    // fireballs first, so impact text stays on top
+    for (const fb of fx.fireballs || []) {
+      const k = fb.life / fb.max;
+      const sx = fb.x - camX;
+      const sy = fb.y - camY;
+      ctx.save();
+      ctx.globalAlpha = clamp(1 - k, 0, 1);
+      const grd = ctx.createRadialGradient(sx, sy, 0, sx, sy, fb.r * 1.5);
+      grd.addColorStop(0, '#fffbe8');
+      grd.addColorStop(0.22, '#ffe27a');
+      grd.addColorStop(0.52, '#ff9a1a');
+      grd.addColorStop(0.78, 'rgba(240,70,10,0.78)');
+      grd.addColorStop(1, 'rgba(160,30,0,0)');
+      ctx.fillStyle = grd;
+      ctx.beginPath();
+      ctx.arc(sx, sy, fb.r * (1 + k * 1.5), 0, 6.2832);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255,255,230,${(1 - k) * 0.95})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, fb.r * 0.34, 0, 6.2832);
+      ctx.fill();
+      // ragged flame lobes
+      ctx.fillStyle = `rgba(255,160,40,${(1 - k) * 0.55})`;
+      for (let i = 0; i < 7; i += 1) {
+        const a = (i / 7) * 6.2832 + 0.4;
+        const rr2 = fb.r * (0.55 + 0.35 * Math.sin(i * 2.1));
+        ctx.beginPath();
+        ctx.arc(sx + Math.cos(a) * rr2, sy + Math.sin(a) * rr2, fb.r * 0.3, 0, 6.2832);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
     for (const l of fx.labels || []) {
       const k = l.life / l.max;
-      const alpha = k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85;
+      const alpha = k < 0.12 ? k / 0.12 : 1 - Math.max(0, k - 0.55) / 0.45;
+      // keep pop-up text inside the viewport, clear of the top/bottom HUD. Effects are drawn in
+      // world space, so clamp the world coordinate directly against the camera-relative window.
+      const lx = clamp(l.x, activeCam.x + 170, activeCam.x + W - 170);
+      const ly = clamp(l.y, activeCam.y + 150, activeCam.y + GROUND_SCREEN - 90);
       ctx.save();
+      if (l.pop) {
+        const rays = 12;
+        const outer = l.size * 2.35 * (1 - k * 0.35);
+        ctx.globalAlpha = clamp(alpha * 0.6, 0, 1);
+        ctx.fillStyle = l.colour;
+        for (let r = 0; r < rays; r += 1) {
+          const a = (r / rays) * Math.PI * 2 + k * 0.5;
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate(a);
+          ctx.beginPath();
+          ctx.moveTo(0, l.size * 0.35);
+          ctx.lineTo(outer * 0.16, outer);
+          ctx.lineTo(0, outer * 0.72);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        const grd = ctx.createRadialGradient(lx, ly, 0, lx, ly, l.size * 1.9);
+        grd.addColorStop(0, `rgba(255,248,200,${alpha * 0.6})`);
+        grd.addColorStop(1, 'rgba(255,190,60,0)');
+        ctx.globalAlpha = clamp(alpha * 0.42, 0, 1);
+        ctx.fillStyle = grd;
+        ctx.beginPath();
+        ctx.arc(lx, ly, l.size * 1.9, 0, 6.2832);
+        ctx.fill();
+      }
       ctx.globalAlpha = clamp(alpha, 0, 1);
-      ctx.translate(l.x - camX, l.y - camY);
-      const scale = 1 + Math.sin(Math.min(1, k * 4) * Math.PI * 0.5) * 0.06;
+      ctx.translate(lx, ly);
+      const pop = l.pop;
+      const scale = pop
+        ? (k < 0.18 ? (0.2 + 1.05 * (k / 0.18)) : 1.25 - 0.25 * Math.min(1, (k - 0.18) / 0.28))
+        : 1 + Math.sin(Math.min(1, k * 4) * Math.PI * 0.5) * 0.06;
       ctx.scale(scale, scale);
       ctx.font = `${l.weight} ${l.size}px ${l.font}`;
       ctx.textAlign = 'center';
-      ctx.lineWidth = 6;
-      ctx.strokeStyle = 'rgba(20,26,38,0.8)';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = pop ? 11 : 7;
+      ctx.strokeStyle = pop ? 'rgba(46,22,4,0.92)' : 'rgba(20,26,38,0.85)';
       ctx.strokeText(l.str, 0, 0);
       ctx.fillStyle = l.colour;
       ctx.fillText(l.str, 0, 0);
+      // top highlight for chunky readable text
+      if (pop) {
+        ctx.globalAlpha = clamp(alpha * 0.5, 0, 1);
+        ctx.fillStyle = '#fff7d0';
+        ctx.fillText(l.str, 0, -2);
+      }
       ctx.restore();
     }
   }
@@ -990,17 +1187,19 @@ export function createRenderer(canvas) {
     text(ctx, 'SW', 39, 41, { font: '800 19px "DejaVu Sans", sans-serif', align: 'center' });
     text(ctx, 'SIEGEWORKS', 72, 34, { font: '800 22px "DejaVu Sans", sans-serif', fill: INK, spacing: 1.5 });
     text(ctx, '2D SIEGE SANDBOX · BUILD → DRIVE → DESTROY', 72, 52, { font: '600 10.5px "DejaVu Sans", sans-serif', fill: '#87919c', spacing: 0.8 });
+    // mode hint sits below the logo, clear of the right-side telemetry chips
+    text(ctx, player.hint, 72, 78, { font: '600 8.5px "DejaVu Sans", sans-serif', fill: '#9aa4b0' });
 
     // level tabs
     const tabs = view.tabs;
-    let tx = 336;
+    let tx = 290;
     for (const tab of tabs) {
-      const w = measure(ctx, tab.label, '700 12px "DejaVu Sans", sans-serif') + 26;
+      const w = measure(ctx, tab.label, '700 11px "DejaVu Sans", sans-serif') + 22;
       const active = tab.active;
       ctx.fillStyle = active ? ORANGE : 'rgba(210,198,172,0.45)';
       rr(ctx, tx, 15, w, 26, 6);
       ctx.fill();
-      text(ctx, tab.label, tx + 13, 32, { font: '700 12px "DejaVu Sans", sans-serif', fill: active ? '#fff' : '#6d7681' });
+      text(ctx, tab.label, tx + 11, 32, { font: '700 11px "DejaVu Sans", sans-serif', fill: active ? '#fff' : '#6d7681' });
       // stars under the active tab
       if (active) {
         const stars = tab.stars;
@@ -1071,6 +1270,18 @@ export function createRenderer(canvas) {
     ctx.stroke();
     text(ctx, `${pct}%`, px + bw + 10, y + 36, { font: '800 18px "DejaVu Sans Mono", monospace', fill: breached ? '#9fe08f' : '#fff' });
 
+    // impact readout straight from the Matter.js contact data of this run
+    const kn = player.peakImpact || player.lastImpact || 0;
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    rr(ctx, 640, y + 8, 168, 30, 6);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,214,120,0.45)';
+    ctx.lineWidth = 1.2;
+    rr(ctx, 640, y + 8, 168, 30, 6);
+    ctx.stroke();
+    text(ctx, 'PEAK IMPACT', 650, y + 21, { font: '700 8.5px "DejaVu Sans", sans-serif', fill: '#9fb6cb', spacing: 1 });
+    text(ctx, kn > 0 ? `${kn.toFixed(1)} kN` : '— kN', 650, y + 35, { font: '800 15px "DejaVu Sans Mono", monospace', fill: '#ffd166' });
+
     // right: budget, stress
     let rx = W - 18;
     const meter = (label, value, max, colour, suffix = '') => {
@@ -1089,8 +1300,7 @@ export function createRenderer(canvas) {
     meter('BUDGET', player.cost, level.budget, player.cost > level.budget * 0.9 ? '#e8a020' : '#7fc4e8', '');
     text(ctx, `$${Math.round(player.cost)} / $${level.budget}`, W - 18, y + 41, { font: '600 10px "DejaVu Sans", sans-serif', fill: '#9fb6cb', align: 'right' });
 
-    // mode hint at far right of the strip
-    text(ctx, player.hint, W - 18, y + 41, { font: '600 10px "DejaVu Sans", sans-serif', fill: '#7f96ad', align: 'right' });
+    // mode hint is shown in the header; the goal bar below stays clean
   }
 
   function drawHotbar(view) {

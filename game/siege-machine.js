@@ -313,7 +313,7 @@ export function createMachine({ physics, audio }) {
   self.applyControls = (dt) => {
     if (!self.chassis) return;
     const k = self.control.throttle;
-    const wheelSpeed = 0.5;
+    const wheelSpeed = 0.85;
     for (const w of self.wheels) {
       const cur = w.body.angularVelocity;
       const want = k * wheelSpeed;
