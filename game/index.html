@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SIEGEWORKS — 2D siege sandbox</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1621; }
+  #stage { position: fixed; inset: 0; display: grid; place-items: center; }
+  #game {
+    display: block;
+    width: min(100vw, calc(100vh * 16 / 9));
+    height: min(100vh, calc(100vw * 9 / 16));
+    touch-action: none;
+    cursor: crosshair;
+    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.45);
+  }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="720" aria-label="SIEGEWORKS: build a siege machine from priced parts, drive it with the keyboard, and destroy the castle target."></canvas>
+</div>
+<p id="status" role="status" aria-live="polite">SIEGEWORKS. Pick a part from the bottom bar, click a socket ring on the machine to bolt it on, then press space to drive.</p>
+<script src="./vendor/matter.min.js"></script>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
