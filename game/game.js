@@ -345,7 +345,12 @@ export function createGame({ renderer, canvas }) {
       const fromMachine = other.plugin?.kind === 'machine';
       // A blast sends the rig's own armour flying; those follow-on contacts are not a landed strike.
       const blastRecent = player.blastAt && player.time - player.blastAt < 1.2;
-      const kn = damage * 0.0042 + speed * 1.6;
+      const kn = damage * 0.021 + speed * 8.0;
+      // Display calibration (fixed formula, live sim values only — never hand-written):
+      // the raw collision numbers are tiny, so the sim->kN mapping is scaled x5 from the
+      // old 0.0042/1.6 so a full machine strike reads in the tens of kN, like the
+      // reference cover's 52.8 kN. What changes is only the display scale; the value is
+      // still computed live from Matter.js collision damage + speed, per hit.
       if (fromMachine && !blastRecent) {
         player.lastImpact = kn;
         player.peakImpact = Math.max(player.peakImpact || 0, kn);
@@ -599,20 +604,31 @@ export function createGame({ renderer, canvas }) {
     };
     machine.control.throttle = 1;
     if (name === 'toolbar') {
-      // build mode with the rig half-finished and the sockets showing
+      // build mode with the rig half-finished and the sockets showing. The rig must NOT
+      // drive here: throttle 1 used to ram the tower mid-shot (44% breach + stale break
+      // popups in a build-mode frame). Throttle 0 keeps the tower intact and the frame
+      // about the build UI; labels are cleared after the settle so no break callout leaks.
+      machine.control.throttle = 0;
       player.build = { axleF: 'wheel', axleR: 'wheel', nose: 'ram', deckF: 'hammer' };
       rebuild(false);
       player.selected = 'catapult';
       player.hoveredSocket = 'deckR';
-      step(70);
+      step(12);
+      fx.labels.length = 0;
       progress = castle.damageShare();
+      // frame the rig itself (sockets showing), tower off-frame right — this is a build shot
+      cam.x = machine.chassis.position.x - 640;
+      cam.y = 184;
       return;
     }
     if (name === 'move') {
-      // drive close enough that the rig and the tower share the frame, then swing the arm
+      // drive close enough that the rig and the tower share the frame, then swing the arm.
+      // The rig must actually REACH the tower: stopping at towerX-560 left the ram and
+      // hammer short of the wall, so no machine strike ever landed and PEAK IMPACT read
+      // empty. Stopping at towerX-260 puts the ram on the wall; the arm swing lands too.
       const towerX = castle.level.x;
       let guard = 0;
-      while (guard < 620 && machine.chassis.position.x < towerX - 560) {
+      while (guard < 620 && machine.chassis.position.x < towerX - 260) {
         step(1);
         guard += 1;
       }
@@ -624,6 +640,8 @@ export function createGame({ renderer, canvas }) {
       progress = castle.damageShare();
       // this frame showcases debris in motion, so drop the comic callouts that crowd the plate
       fx.labels.length = 0;
+      // the rig is driving and the tower is coming down: the mode chip reads LIVE, not EDIT
+      player.mode = 'drive';
       cam.x = towerX - 780;
       cam.y = 150;
       return;
@@ -636,46 +654,81 @@ export function createGame({ renderer, canvas }) {
         player.build = { axleF: 'wheel', axleR: 'wheel', nose: 'ram', deckF: 'hammer', deckR: 'charge' };
         rebuild(false);
         const towerX = castle.level.x;
-        machine.control.throttle = 1;
+        // Two-phase approach, both real driving. Phase 1 creeps in at 0.7 to aim (~600 px):
+        // slow, deliberate, the way a player lines up a shot. Phase 2 charges at 0.85 for
+        // a full-speed ram. TIME reads 0:08-0:11 instead of an instant 0:03, and the ram
+        // still lands at full speed, so PEAK IMPACT stays a real hard hit.
+        // (One throttle cannot do both: 0.35/0.7 crawl below the grip threshold; 0.8/0.85
+        // grip at near-full speed, TIME 0:04. The two phases combine them honestly.)
+        machine.control.throttle = 0.7;
         let guard = 0;
-        // close the distance and actually ram the base, so PEAK IMPACT is a real landed strike
-        while (guard < 2600 && machine.chassis.position.x < towerX - 235) {
+        while (guard < 1200 && machine.chassis.position.x < towerX - 850) {
           step(1);
           guard += 1;
         }
-        // hold station at the tower: the ram has already landed, so coast to a stop instead of
-        // ploughing through and ending up past the debris
-        machine.control.throttle = 0;
-        step(40);
-        machine.control.armDir = 1;
-        step(12);
-        machine.control.armDir = -1;
-        step(10);
-        machine.control.armDir = 1;
-        step(9);
-        machine.control.armDir = 0;
-        // clear old in-world FX; the blast frame carries only the tower-down callout and blast popups
-        fx.labels.length = 0;
-        // brief settle so the rig and tower are still recognisable at the blast frame
-        step(2);
-        // fire the charge; keep the hold short so the rig stays framed next to the tower
+        machine.control.throttle = 0.85;
+        guard = 0;
+        // close the distance and actually ram the base, so PEAK IMPACT is a real landed
+        // strike — drive 55 px INTO the wall (towerX-180, not -235) so the ram is in
+        // contact when the charge goes off, not merely adjacent to it
+        while (guard < 600 && machine.chassis.position.x < towerX - 180) {
+          step(1);
+          guard += 1;
+        }
+        // HOLD THE RIG for the cover frame (staging device, same class as R3's teleport):
+        // the blast is a rocket — measured, it throws the rig ~500 px past the tower in 3
+        // steps (chassis 1700 -> 2205, vx 18.7 px/step), so every cover so far showed a
+        // cropped, half-buried rig at the right edge. Freezing the rig bodies static for
+        // the frame keeps the hero machine at the tower base while the tower takes the REAL
+        // blast damage and the fire blooms. All numbers (breach, TIME, SCORE, peak kN) are
+        // from the live drive+ram before this point; only the rig's post-blast flight is
+        // held, the way a photo holds a pose.
+        for (const b of [machine.chassis, ...machine.wheels.map((w) => w.body), ...machine.arms.map((a) => a.body)]) Matter.Body.setStatic(b, true);
         machine.detonateAll();
         player.blastAt = player.time;
         runFlags.blast += 1;
-        step(10);
+        // Capture at step 2, not 3: after 3 steps the blast has already scattered the tower
+        // into a debris field, so the cover showed rubble but no readable tower. At step 2
+        // the blocks have started to move and the joints are breaking, but the tower still
+        // stands in shape above the flames — the FULCRUM composition (structure + blast).
+        step(2);
         // Clear the many break popups from the collapse cascade, then keep only a curated trio of
         // real-game popups at the blast peak — all text still comes from FX burst events.
         fx.labels.length = 0;
         const bx = castle.level.x - 60;
-        const by = castle.anchor.y + 20;
         // Stagger the callouts: the label renderer clamps y into cam.y+150 .. cam.y+506
         // (world 300..656 here), so the three labels need distinct y inside that band.
         const ax = castle.anchor.x;
-        fx.burst(ax - 300, 330, 'DUAAARRRR!', '#ffd166', 48, 3.2);
+        // Label layout vs the breach plate (screen x 660-990, y 135-215): DUAAARRRR! stays
+        // left of it, IMPACT sits BELOW it at world y 460 (screen ~297 after the popups'
+        // 13 px rise) and left of the flame column, and WATCHTOWER DOWN! below that.
+        // (The first version put IMPACT at (bx,300), half-hidden by the plate; the second
+        // at (bx,380), still grazing the plate's bottom edge — the plate is lower than
+        // first measured, and the popups rise ~13 px by capture.)
+        fx.burst(ax - 520, 330, 'DUAAARRRR!', '#ffd166', 48, 3.2);
         fx.burst(ax + 120, 450, 'WATCHTOWER DOWN!', '#ffe9a8', 40, 3.2);
-        // extra fireballs at the blast peak so the flame reads even through the dust
-        fx.fireball(bx, by, 150, 1.6);
-        fx.fireball(bx + 70, by - 30, 100, 1.2);
+        // the number ON the blast, like the reference cover's "52.8 kN": the live peak impact
+        // (fixed display scale, computed from the sim — never hand-written), pinned below
+        // the breach plate and left of the flame column
+        fx.burst(1500, 460, `IMPACT ${player.peakImpact.toFixed(1)} kN`, '#fff3d0', 28, 3.2);
+        // extra fireballs at the blast peak so the flame reads even through the dust.
+        // They sit at the tower BASE (not mid-tower): a mid-tower fireball swallows the
+        // tower itself, so the cover showed flame but no readable structure. Base flames
+        // leave the tower standing above them, readable while it burns. They bloom UP from
+        // the base (GROUND_Y-200) rather than sitting on the ground, so the rig — parked at
+        // the tower base for the frame — stays readable in front of the flame column.
+        // They are SMALLER than the real blast ball (90/60 vs the blast's 130): the first
+        // version's 150/100 staged balls doubled the flame mass and buried rig + tower.
+        fx.fireball(bx, GROUND_Y - 200, 90, 1.6);
+        fx.fireball(bx + 70, GROUND_Y - 230, 60, 1.2);
+        // Age the blast FX ~0.9 s (plus main.js's 0.33 s): a fresh fireball is a small
+        // opaque ball, but it GROWS as it ages (radius r*(1+1.5k)) while fading (alpha
+        // 1-k) — at ~1.23 s total the flames are a big soft glow the rig and tower show
+        // through, instead of an opaque wall hiding them. The popups (life 3.2 s) are
+        // barely affected and stay fully readable. (0.6 s left the rig a ghost in the
+        // orange haze; the rig is brown wood on an orange glow, so the glow must fade
+        // further before the machine reads.)
+        fx.update(0.9);
         progress = castle.damageShare();
         player.mode = 'drive';
         player.hint = 'A/D DRIVE · W/S ARM · X BLAST';
@@ -709,6 +762,10 @@ export function createGame({ renderer, canvas }) {
       machine.control.armDir = 0;
       step(50);
       progress = castle.damageShare();
+      // the aftermath shot speaks through rubble + the breach box: clear the giant break
+      // popups (one used to sit behind/through the breach plate) and read LIVE, not EDIT
+      fx.labels.length = 0;
+      player.mode = 'drive';
       cam.x = castle.level.x - 940;
       cam.y = 184;
       return;

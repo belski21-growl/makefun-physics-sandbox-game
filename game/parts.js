@@ -11,46 +11,46 @@
  */
 export const PART_CATALOG = [
   {
-    id: 'timber', key: '1', name: 'Timber Beam', price: 10, kind: 'weld',
+    id: 'timber', key: '1', name: 'Timber', price: 10, kind: 'weld',
     w: 96, h: 16, mass: 3.2, colour: '#c98a4b', trim: '#8e5a2c',
-    blurb: 'Cheap reach. Light, splinters first.',
+    blurb: 'Cheap reach. Light.',
   },
   {
-    id: 'steel', key: '2', name: 'Steel Brace', price: 18, kind: 'weld',
+    id: 'steel', key: '2', name: 'Steel', price: 18, kind: 'weld',
     w: 84, h: 14, mass: 6.4, colour: '#7c8ea4', trim: '#4b5a6b',
-    blurb: 'Armour for the frame. Heavy, holds together.',
+    blurb: 'Armour. Heavy, holds.',
   },
   {
-    id: 'wheel', key: '3', name: 'Drive Wheel', price: 30, kind: 'wheel',
+    id: 'wheel', key: '3', name: 'Wheel', price: 30, kind: 'wheel',
     w: 52, h: 52, mass: 4.0, colour: '#3b4757', trim: '#e3b04b',
-    blurb: 'Motorised axle. More speed, more grip, more $',
+    blurb: 'Motorised axle. Fast.',
   },
   {
     id: 'ram', key: '4', name: 'Ram Head', price: 35, kind: 'weld',
     w: 54, h: 40, mass: 11.0, colour: '#6e7f94', trim: '#2f3b48', ram: 1.9,
-    blurb: 'Steel wedge. 1.9x damage on every shunt.',
+    blurb: 'Steel wedge. 1.9x.',
   },
   {
-    id: 'hammer', key: '5', name: 'Hammer Arm', price: 40, kind: 'arm',
+    id: 'hammer', key: '5', name: 'Hammer', price: 40, kind: 'arm',
     w: 132, h: 14, mass: 4.4, headMass: 13.0, colour: '#b8803f', trim: '#6d4a24',
     hammer: 2.4, reach: 118,
-    blurb: 'Swings on W / S. 2.4x damage, cracks stone.',
+    blurb: 'Swings on W/S. 2.4x.',
   },
   {
-    id: 'catapult', key: '6', name: 'Catapult Arm', price: 45, kind: 'arm',
+    id: 'catapult', key: '6', name: 'Catapult', price: 45, kind: 'arm',
     w: 118, h: 13, mass: 3.6, headMass: 2.0, colour: '#a9743c', trim: '#63421f',
     launch: 1, reach: 104,
-    blurb: 'Fling a boulder with W. One shot, huge arc.',
+    blurb: 'Fling a boulder. Huge.',
   },
   {
     id: 'boulder', key: '7', name: 'Boulder', price: 20, kind: 'load',
     w: 34, h: 34, mass: 14.0, colour: '#a9a094', trim: '#6f685e', boulder: 1.7,
-    blurb: 'Granite shot. 1.7x damage, rolls into legs.',
+    blurb: 'Granite shot. 1.7x.',
   },
   {
-    id: 'charge', key: '8', name: 'Blast Charge', price: 25, kind: 'load',
+    id: 'charge', key: '8', name: 'Charge', price: 25, kind: 'load',
     w: 26, h: 34, mass: 2.6, colour: '#c8453b', trim: '#7d2620', blast: 1,
-    blurb: 'Press X to detonate. Shoves and shatters.',
+    blurb: 'Press X. Shoves.',
   },
 ];
 

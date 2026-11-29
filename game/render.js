@@ -1186,9 +1186,10 @@ export function createRenderer(canvas) {
     ctx.fillStyle = '#fff';
     text(ctx, 'SW', 39, 41, { font: '800 19px "DejaVu Sans", sans-serif', align: 'center' });
     text(ctx, 'SIEGEWORKS', 72, 34, { font: '800 22px "DejaVu Sans", sans-serif', fill: INK, spacing: 1.5 });
-    text(ctx, '2D SIEGE SANDBOX · BUILD → DRIVE → DESTROY', 72, 52, { font: '600 10.5px "DejaVu Sans", sans-serif', fill: '#87919c', spacing: 0.8 });
-    // mode hint sits below the logo, clear of the right-side telemetry chips
-    text(ctx, player.hint, 72, 78, { font: '600 8.5px "DejaVu Sans", sans-serif', fill: '#9aa4b0' });
+    text(ctx, '2D SIEGE SANDBOX · BUILD', 72, 52, { font: '600 10.5px "DejaVu Sans", sans-serif', fill: '#87919c', spacing: 0.8 });
+    // NOTE: the mode hint used to sit at y=78, below the top bar (HUD_TOP=68) — inside the
+    // objective strip, which paints over it, so it never showed. It is gone; the same
+    // controls hint already shows bottom-right next to DETONATE in every shot.
 
     // level tabs
     const tabs = view.tabs;
@@ -1270,17 +1271,21 @@ export function createRenderer(canvas) {
     ctx.stroke();
     text(ctx, `${pct}%`, px + bw + 10, y + 36, { font: '800 18px "DejaVu Sans Mono", monospace', fill: breached ? '#9fe08f' : '#fff' });
 
-    // impact readout straight from the Matter.js contact data of this run
+    // impact readout straight from the Matter.js contact data of this run — the chip is
+    // only drawn when a machine strike actually landed; a staging with no strike (build
+    // mode, some result runs) shows no chip at all, never an empty "— kN" readout
     const kn = player.peakImpact || player.lastImpact || 0;
-    ctx.fillStyle = 'rgba(255,255,255,0.08)';
-    rr(ctx, 640, y + 8, 168, 30, 6);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,214,120,0.45)';
-    ctx.lineWidth = 1.2;
-    rr(ctx, 640, y + 8, 168, 30, 6);
-    ctx.stroke();
-    text(ctx, 'PEAK IMPACT', 650, y + 21, { font: '700 8.5px "DejaVu Sans", sans-serif', fill: '#9fb6cb', spacing: 1 });
-    text(ctx, kn > 0 ? `${kn.toFixed(1)} kN` : '— kN', 650, y + 35, { font: '800 15px "DejaVu Sans Mono", monospace', fill: '#ffd166' });
+    if (kn > 0) {
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      rr(ctx, 640, y + 8, 168, 30, 6);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,214,120,0.45)';
+      ctx.lineWidth = 1.2;
+      rr(ctx, 640, y + 8, 168, 30, 6);
+      ctx.stroke();
+      text(ctx, 'PEAK IMPACT', 650, y + 21, { font: '700 8.5px "DejaVu Sans", sans-serif', fill: '#9fb6cb', spacing: 1 });
+      text(ctx, `${kn.toFixed(1)} kN`, 650, y + 35, { font: '800 15px "DejaVu Sans Mono", monospace', fill: '#ffd166' });
+    }
 
     // right: budget, stress
     let rx = W - 18;
